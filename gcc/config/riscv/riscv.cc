@@ -278,6 +278,8 @@ enum riscv_fusion_pairs
   RISCV_FUSE_AUIPC_LD = (1 << 7),
   RISCV_FUSE_LDPREINCREMENT = (1 << 8),
   RISCV_FUSE_ALIGNED_STD = (1 << 9),
+  RISCV_FUSE_LDPAIR_ASCEND = (1 << 10),
+  RISCV_FUSE_LDPAIR_DSCEND = (1 << 11),
 };
 
 /* Costs of various operations on the different architectures.  */
@@ -342,6 +344,8 @@ unsigned riscv_bytes_per_vector_chunk;
 
 /* Whether we are currently registering builtins.  */
 bool riscv_registering_builtins;
+static bool
+riscv_fusion_enabled_p(enum riscv_fusion_pairs op);
 
 /* Index R is the smallest register class that contains register R.  */
 const enum reg_class riscv_regno_to_class[FIRST_PSEUDO_REGISTER] = {
@@ -664,7 +668,9 @@ static const struct riscv_tune_param spacemit_x60_tune_info = {
   false,					/* overlap_op_by_pieces */
   RISCV_FUSE_AUIPC_ADDI |
   RISCV_FUSE_LUI_ADDI |
-  RISCV_FUSE_LUI_LD,		/* fusible_ops */
+  RISCV_FUSE_LUI_LD |
+  RISCV_FUSE_LDPAIR_ASCEND |
+  RISCV_FUSE_LDPREINCREMENT,			/* fusible_ops */
   &generic_vector_cost,		/* vector cost */
   NULL,						/* function_align */
   NULL,						/* jump_align */
@@ -8106,9 +8112,33 @@ riscv_save_restore_reg (machine_mode mode, int regno,
    Returns INVALID_REGNUM if there is no such next register.  */
 
 static unsigned int
+riscv_next_saved_reg_ascend (unsigned int regno, unsigned int limit,
+			     HOST_WIDE_INT *offset, bool dec = true)
+{
+  if (dec)
+    regno--;
+
+  while (regno <= limit)
+    {
+      if (BITSET_P (cfun->machine->frame.mask, regno - GP_REG_FIRST))
+	{
+	  *offset = *offset + UNITS_PER_WORD;
+	  return regno;
+	}
+
+      regno--;
+    }
+  return INVALID_REGNUM;
+}
+
+static unsigned int
 riscv_next_saved_reg (unsigned int regno, unsigned int limit,
 		      HOST_WIDE_INT *offset, bool inc = true)
 {
+  if (riscv_fusion_enabled_p (RISCV_FUSE_LDPAIR_ASCEND)
+      && !riscv_fusion_enabled_p (RISCV_FUSE_LDPAIR_DSCEND))
+    return riscv_next_saved_reg_ascend (regno, limit, offset, inc);
+
   if (inc)
     regno++;
 
@@ -8153,13 +8183,27 @@ riscv_for_each_saved_reg (poly_int64 sp_offset, riscv_save_restore_fn fn,
 			  bool epilogue, bool maybe_eh_return, bool sibcall_p)
 {
   HOST_WIDE_INT offset, first_fp_offset;
+
   unsigned int regno, num_masked_fp = 0;
   unsigned int start = GP_REG_FIRST;
   unsigned int limit = GP_REG_LAST;
 
+  unsigned int fpstart = FP_REG_FIRST;
+  int gpnum = __builtin_popcount(cfun->machine->frame.mask);
+  int fpnum = __builtin_popcount(cfun->machine->frame.fmask);
+
+  bool ascend = riscv_fusion_enabled_p (RISCV_FUSE_LDPAIR_ASCEND)
+		&& !riscv_fusion_enabled_p (RISCV_FUSE_LDPAIR_DSCEND);
+
   /* Save the link register and s-registers. */
   offset = (cfun->machine->frame.gp_sp_offset - sp_offset).to_constant ()
 	   + UNITS_PER_WORD;
+  if (ascend)
+    {
+      offset -= (gpnum + 1) *  UNITS_PER_WORD;
+      start = GP_REG_LAST;
+    }
+
   for (regno = riscv_next_saved_reg (start, limit, &offset, false);
        regno != INVALID_REGNUM;
        regno = riscv_next_saved_reg (regno, limit, &offset))
@@ -8250,7 +8294,13 @@ riscv_for_each_saved_reg (poly_int64 sp_offset, riscv_save_restore_fn fn,
      riscv_compute_frame_info.  */
   first_fp_offset
     = (cfun->machine->frame.fp_sp_offset - sp_offset).to_constant ();
-  for (unsigned int regno = FP_REG_FIRST; regno <= FP_REG_LAST; regno++)
+  if (ascend)
+    {
+      first_fp_offset -= (fpnum > 0 ? fpnum - 1 : 0) *  UNITS_PER_WORD;
+      fpstart = FP_REG_LAST;
+    }
+  for (unsigned int regno = fpstart; regno <= FP_REG_LAST;
+       ascend ? regno-- : regno++)
     if (BITSET_P (cfun->machine->frame.fmask, regno - FP_REG_FIRST))
       {
 	bool handle_reg = !cfun->machine->reg_is_wrapped_separately[regno];
@@ -8258,7 +8308,10 @@ riscv_for_each_saved_reg (poly_int64 sp_offset, riscv_save_restore_fn fn,
 	unsigned int slot = (riscv_use_multi_push (&cfun->machine->frame))
 			      ? CALLEE_SAVED_FREG_NUMBER (regno)
 			      : num_masked_fp;
-	offset = first_fp_offset - slot * GET_MODE_SIZE (mode).to_constant ();
+	if (ascend)
+	  offset = first_fp_offset + slot * GET_MODE_SIZE (mode).to_constant ();
+	else
+	  offset = first_fp_offset - slot * GET_MODE_SIZE (mode).to_constant ();
 	if (handle_reg)
 	  riscv_save_restore_reg (mode, regno, offset, fn);
 	num_masked_fp++;
