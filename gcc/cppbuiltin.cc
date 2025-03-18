@@ -73,6 +73,11 @@ define__GNUC__ (cpp_reader *pfile)
   cpp_define_formatted (pfile, "__ATOMIC_CONSUME=%d", MEMMODEL_CONSUME);
 }
 
+static void
+define__SPACEMIT__ (cpp_reader *pfile)
+{
+  cpp_define (pfile, "__SPACEMIT_COMPILER");
+}
 
 /* Define various built-in CPP macros that depend on language-independent
    compilation flags.  */
@@ -201,6 +206,7 @@ void
 define_language_independent_builtin_macros (cpp_reader *pfile)
 {
   define__GNUC__ (pfile);
+  define__SPACEMIT__ (pfile);
   define_builtin_macros_for_compilation_flags (pfile);
   define_builtin_macros_for_lp64 (pfile);
   define_builtin_macros_for_type_sizes (pfile);
