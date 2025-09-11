@@ -39,6 +39,19 @@
   [(set_attr "type" "bitmanip")
    (set_attr "mode" "<X:MODE>")])
 
+(define_insn "gprel_shxadd<X:MODE>"
+  [(set (match_operand:X 0 "register_operand" "=r")
+  (unspec:X
+    [(ashift:X (match_operand:X 1 "register_operand" "r")
+	             (match_operand:QI 2 "imm123_operand" "Ds3"))
+	  (match_operand:X 3 "register_operand" "r")
+    (match_operand:X 4 "symbolic_operand" "")]
+  UNSPEC_GPREL_SHXADD))]
+  "TARGET_ZBA"
+  "sh%2add\t%0,%1,%3,%%gprel_shxadd(%4)"
+  [(set_attr "type" "bitmanip")
+   (set_attr "mode" "<X:MODE>")])
+
 ; When using strength-reduction, we will reduce a multiplication to a
 ; sequence of shifts and adds.  If this is performed with 32-bit types
 ; and followed by a division, the lack of w-form sh[123]add will make
@@ -121,6 +134,21 @@
   [(set_attr "type" "bitmanip")
    (set_attr "mode" "DI")])
 
+(define_insn "gprel_shxadduwDI"
+  [(set (match_operand:DI 0 "register_operand" "=r")
+	(unspec:DI
+	  [(and:DI (ashift:DI (match_operand:DI 1 "register_operand" "r")
+			     (match_operand:QI 2 "imm123_operand" "Ds3"))
+		   (match_operand 3 "immediate_operand" "n"))
+	   (match_operand:DI 4 "register_operand" "r")
+	   (match_operand:DI 5 "symbolic_operand" "")]
+	  UNSPEC_GPREL_SHXADD_UW))]
+  "TARGET_64BIT && TARGET_ZBA
+   && (INTVAL (operands[3]) >> INTVAL (operands[2])) == 0xffffffff"
+  "sh%2add.uw\t%0,%1,%4,%%gprel_shxadd(%5)"
+  [(set_attr "type" "bitmanip")
+   (set_attr "mode" "DI")])
+
 ;; During combine, we may encounter an attempt to combine
 ;;   slli rtmp, rs, #imm
 ;;   zext.w rtmp, rtmp
@@ -172,6 +200,18 @@
 		 (match_operand:DI 2 "register_operand" "r")))]
   "TARGET_64BIT && TARGET_ZBA"
   "add.uw\t%0,%1,%2"
+  [(set_attr "type" "bitmanip")
+   (set_attr "mode" "DI")])
+
+(define_insn "gprel_adduwDI"
+  [(set (match_operand:DI 0 "register_operand" "=r")
+	  (unspec:DI
+	   [(zero_extend:DI (match_operand:SI 1 "register_operand" "r"))
+	    (match_operand:DI 2 "register_operand" "r")
+	    (match_operand:DI 3 "symbolic_operand" "")]
+	   UNSPEC_GPREL_ADD_UW))]
+  "TARGET_64BIT && TARGET_ZBA"
+  "add.uw\t%0,%1,%2,%%gprel_add(%3)"
   [(set_attr "type" "bitmanip")
    (set_attr "mode" "DI")])
 

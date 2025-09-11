@@ -36,8 +36,12 @@ enum riscv_symbol_type {
   SYMBOL_TLS_IE,
   SYMBOL_TLS_GD,
   SYMBOL_TLSDESC,
+  SYMBOL_GPREL_ADD,
+  SYMBOL_GPREL_ADD_UW,
+  SYMBOL_GPREL_SHXADD,
+  SYMBOL_GPREL_SHXADD_UW,
 };
-#define NUM_SYMBOL_TYPES (SYMBOL_TLSDESC + 1)
+#define NUM_SYMBOL_TYPES (SYMBOL_GPREL_SHXADD_UW + 1)
 
 /* Classifies an address.
 
@@ -197,6 +201,7 @@ extern void riscv_parse_arch_string (const char *, struct gcc_options *, locatio
 
 extern bool riscv_hard_regno_rename_ok (unsigned, unsigned);
 
+rtl_opt_pass * make_pass_fold_gp (gcc::context *ctxt);
 rtl_opt_pass * make_pass_shorten_memrefs (gcc::context *ctxt);
 rtl_opt_pass * make_pass_avlprop (gcc::context *ctxt);
 rtl_opt_pass * make_pass_vsetvl (gcc::context *ctxt);

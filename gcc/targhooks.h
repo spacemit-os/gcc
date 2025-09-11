@@ -295,6 +295,7 @@ extern bool default_optab_supported_p (int, machine_mode, machine_mode,
 extern unsigned int default_max_noce_ifcvt_seq_cost (edge);
 extern bool default_noce_conversion_profitable_p (rtx_insn *,
 						  struct noce_if_info *);
+extern void default_gprel_sym_emit (rtx_insn *, rtx_insn *, rtx_insn *, rtx_insn *);
 extern unsigned int default_min_arithmetic_precision (void);
 
 extern enum flt_eval_method

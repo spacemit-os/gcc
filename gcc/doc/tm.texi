@@ -7406,6 +7406,10 @@ candidate as a replacement for the if-convertible sequence described in
 @code{if_info}.
 @end deftypefn
 
+@deftypefn {Target Hook} void TARGET_GPREL_SYM_EMIT (rtx_insn *@var{hi}, rtx_insn *@var{lo}, rtx_insn *@var{add}, rtx_insn *@var{mem})
+This hook will add new Relocs for global array non-const addressing optimization
+@end deftypefn
+
 @deftypefn {Target Hook} bool TARGET_NEW_ADDRESS_PROFITABLE_P (rtx @var{memref}, rtx_insn * @var{insn}, rtx @var{new_addr})
 Return @code{true} if it is profitable to replace the address in
 @var{memref} with @var{new_addr}.  This allows targets to prevent the

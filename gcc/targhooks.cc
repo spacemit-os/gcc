@@ -1829,6 +1829,10 @@ default_new_address_profitable_p (rtx memref ATTRIBUTE_UNUSED,
   return true;
 }
 
+void default_gprel_sym_emit (rtx_insn *, rtx_insn *, rtx_insn *, rtx_insn *)
+{
+}
+
 bool
 default_target_option_valid_attribute_p (tree ARG_UNUSED (fndecl),
 					 tree ARG_UNUSED (name),

@@ -1736,6 +1736,10 @@ static int riscv_symbol_insns (enum riscv_symbol_type type)
     case SYMBOL_TLSDESC: return 6; /* 4-instruction call + ADD TP + the reference.  */
     case SYMBOL_GOT_DISP: return 3; /* AUIPC + LD GOT + the reference.  */
     case SYMBOL_FORCE_TO_MEM: return 3; /* AUIPC + LD + the reference.  */
+    case SYMBOL_GPREL_ADD: return 3; /* LUI + the reference + ADD */
+    case SYMBOL_GPREL_ADD_UW: return 3; /* LUI + the reference + ADD_UW */
+    case SYMBOL_GPREL_SHXADD: return 3; /* LUI + the reference + SHXADD */
+    case SYMBOL_GPREL_SHXADD_UW: return 3; /* LUI + the reference + SHXADD_UW */
     default: gcc_unreachable ();
     }
 }
@@ -2035,6 +2039,10 @@ riscv_split_symbol_type (enum riscv_symbol_type symbol_type)
 
   if (!TARGET_EXPLICIT_RELOCS)
     return false;
+
+  if (symbol_type == SYMBOL_GPREL_ADD || symbol_type == SYMBOL_GPREL_ADD_UW ||
+      symbol_type == SYMBOL_GPREL_SHXADD || symbol_type == SYMBOL_GPREL_SHXADD_UW)
+    return true;
 
   return symbol_type == SYMBOL_ABSOLUTE || symbol_type == SYMBOL_PCREL;
 }
@@ -2810,6 +2818,165 @@ static rtx riscv_tls_add_tp_le (rtx dest, rtx base, rtx sym)
     return gen_tls_add_tp_ledi (dest, base, tp, sym);
   else
     return gen_tls_add_tp_lesi (dest, base, tp, sym);
+}
+
+/* Add %gprel_add Reloc for global array non-const addressing optimization
+Support mode include DImode and SImode
+(plus:DI (reg/f:DI lo_dst) (reg:DI plus_src1)))
+----------- Transform to ----------->
+(unspec:DI (reg/f:DI plus_src1) (reg:DI hi_dst)))
+To ensure consistent output across all assembly code,
+swap the positions of the two operands of plus.
+*/
+static rtx riscv_gprel_add (rtx dest, rtx plus_src1, rtx update_addr, rtx sym)
+{
+  if (Pmode == DImode)
+    return gen_gprel_adddi (dest, plus_src1, update_addr, sym);
+  else
+    return gen_gprel_addsi (dest, plus_src1, update_addr, sym);
+}
+
+/*
+Only support DImode
+(plus:DI (zero_extend:DI (subreg:SI (reg:DI zextend_src) 0)) (reg/f:DI lo_dst)))
+----------- Transform to ----------->
+(unspec:DI (zero_extend:DI (zextend_src))) (reg/f:DI hi_dst)))
+*/
+static rtx riscv_gprel_adduw (rtx dest, rtx zextend_src, rtx update_addr, rtx sym)
+{
+  return gen_gprel_adduwDI (dest, zextend_src, update_addr, sym);
+}
+
+/* Add %gprel_shxadd Reloc for global array non-const addressing optimization
+Support mode include DImode and SImode
+(plus:DI (ashift:DI (reg:DI ashift_src0) (const_int sshift_src1)) (reg/f:DI lo_dst))
+----------- Transform to ----------->
+(unspec:DI (ashift:DI (reg:DI ashift_src0) (const_int sshift_src1)) (reg/f:DI hi_dst))
+*/
+static rtx riscv_gprel_shxadd (rtx dest, rtx ashift, rtx update_addr, rtx sym)
+{
+  if (Xmode == DImode)
+    return gen_gprel_shxaddDI (dest, XEXP (ashift, 0) , XEXP (ashift, 1), update_addr, sym);
+  else
+    return gen_gprel_shxaddSI (dest, XEXP (ashift, 0) , XEXP (ashift, 1), update_addr, sym);
+}
+
+// Only support DImode
+// (plus:DI (and:DI (ashift:DI (reg:DI ashift_src0) (const_int sshift_src1)) (const_int and_mask))
+//          (reg/f:DI lo_dst))
+// ----------- Transform to ----------->
+// (unspec:DI (and:DI (ashift:DI (reg:DI ashift_src0) (const_int sshift_src1)) (const_int and_mask))
+//            (reg/f:DI hi_dst))
+static rtx riscv_gprel_shxadduw (rtx dest, rtx ashift, rtx and_mask, rtx update_addr, rtx sym)
+{
+  return gen_gprel_shxadduwDI (dest, XEXP (ashift, 0), XEXP (ashift, 1), and_mask,
+                               update_addr, sym);
+}
+
+// Mem Pattern as and support mode include DImode/SImode/HImode/QImode:
+// 1. (set (mem:SI (reg/f:DI mem_addr)))
+// 2. (set (reg/i:DI 10 a0) (mem:DI (reg/f:DI mem_addr)))
+// 3. (set (reg/i:DI 10 a0) (zero_extend:DI (mem:QI (reg/f:DI mem_addr)
+// 4. (set (reg/i:DI 10 a0) (sign_extend:DI (mem:SI (reg/f:DI mem_addr)
+static void
+set_mem_address(rtx_insn *&mem, rtx addr) {
+  rtx pattern = PATTERN(mem);
+  if (GET_CODE(pattern) != SET)
+    return;
+  
+  rtx mem_dst = SET_DEST (PATTERN (mem));
+  rtx mem_src = SET_SRC (PATTERN (mem));
+
+  if (MEM_P (mem_src))
+    XEXP (mem_src, 0) = addr;
+  else if (MEM_P (mem_dst))
+    XEXP (mem_dst, 0) = addr;
+  else if ((GET_CODE (mem_src) == ZERO_EXTEND ||
+            GET_CODE (mem_src) == SIGN_EXTEND) &&
+           MEM_P (XEXP (mem_src, 0)))
+    XEXP (XEXP (mem_src, 0), 0) = addr;
+}
+
+// Add new relocation types for add and ld/st memory instructions to
+// ensure that subsequent address calculations are correct.
+// 1. Relace the add insn by new add insn with gprel relocation type.
+// 2. Update the add insn that uses lo_sum dst to use high dst instead.
+// 3. Update the mem_addr to use lo_sum of new add insn dst and gprel relocation type.
+static void
+riscv_gprel_sym_emit (rtx_insn *hi, rtx_insn *lo, rtx_insn *add, rtx_insn *mem) {
+  rtx_insn *mem_insn = NULL;
+
+  rtx hi_set = single_set (hi);
+  rtx lo_set = single_set (lo);
+  rtx add_set = single_set (add);
+
+  rtx hi_dst = SET_DEST (hi_set);
+  rtx lo_dst = SET_DEST (lo_set);
+  rtx lo_src = SET_SRC (lo_set);
+  // get symbol operand
+  rtx lo_op1 = XEXP (lo_src, 1);
+
+  rtx add_dst = SET_DEST (add_set);
+  rtx add_src = SET_SRC (add_set);
+  rtx add_op0 = XEXP (add_src, 0);
+  rtx add_op1 = XEXP (add_src,1);
+
+  machine_mode mode = GET_MODE(add_dst);
+  enum riscv_symbol_type symbol_type;
+  // get the insert place for add_insn
+  rtx_insn *add_prev = PREV_INSN(add);
+  rtx add_with_gprel = NULL_RTX;
+  if (TARGET_ZBA && GET_CODE(add_op0) == ASHIFT)
+  {
+    // lo_sum will lowering to mem_addr, so we need to update inst that uses lo_sum dst to use high dst instead
+    // Replace shxadd dst, src0, hi_dst, %shxadd_gprel to shxadd dst, src0, lo_dst
+    add_with_gprel = riscv_gprel_shxadd (add_dst, add_op0, hi_dst, lo_op1);
+    symbol_type = SYMBOL_GPREL_SHXADD;
+  }
+  else if (GET_CODE(add_op0) == REG)
+  {
+    // Replace add dst, src1, hi_dst, %gprel_add(sym) to add dst, lo_dst, src1
+    add_with_gprel = riscv_gprel_add (add_dst, add_op1, hi_dst, lo_op1);
+    symbol_type = SYMBOL_GPREL_ADD;
+  }
+  else if (TARGET_64BIT && TARGET_ZBA && GET_CODE(add_op0) == AND)
+  {
+    // Replace shxadd.uw dst, src0, hi_dst, %shxadd_gprel to shxadd dst, src0, lo_dst
+    rtx ashift = XEXP (add_op0, 0);    // Get ashift from (and:DI (ashift:DI src0 shift) mask)
+    rtx and_mask = XEXP (add_op0, 1);  // Get mask from (and:DI (ashift:DI ...) mask)
+    add_with_gprel = riscv_gprel_shxadduw (add_dst, ashift, and_mask, hi_dst, lo_op1);
+    symbol_type = SYMBOL_GPREL_SHXADD_UW;
+  }
+  else if (TARGET_64BIT && TARGET_ZBA && GET_CODE(add_op0) == ZERO_EXTEND)
+  {
+    // add_op0 is (zero_extend:DI (SI_operand))
+    rtx si_operand = XEXP (add_op0, 0);
+    // Replace add.uw dst, src0, hi_dst, %add_gprel to add dst, src0, lo_dst.
+    add_with_gprel = riscv_gprel_adduw (add_dst, si_operand, hi_dst, lo_op1);
+    symbol_type = SYMBOL_GPREL_ADD_UW;
+  }
+
+  emit_insn_after(add_with_gprel, add_prev);
+
+  // Update mem_addr to use lo_sum of new add insn dst and gprel relocation type.
+  rtx addr = gen_rtx_LO_SUM (mode, add_dst, riscv_unspec_address(lo_op1, symbol_type));
+  // lo_sum will lowering to mem_addr
+  set_mem_address (mem, addr);
+
+  rtx_insn *mem_prev = PREV_INSN (mem);
+  mem_insn = emit_insn_after(single_set(mem), mem_prev);
+  if (INSN_P(mem_insn)) {
+      rtx note = find_reg_note(mem, REG_DEAD, NULL_RTX);
+      if (note) {
+        add_reg_note(mem_insn, REG_DEAD, XEXP(note, 0));
+      }
+  }
+
+  delete_insn(add);
+  delete_insn(lo);
+  delete_insn(mem);
+  df_insn_rescan(mem_insn);
+  df_analyze ();
 }
 
 /* If MODE is MAX_MACHINE_MODE, ADDR appears as a move operand, otherwise
@@ -6802,6 +6969,15 @@ riscv_print_operand_reloc (FILE *file, rtx op, bool hi_reloc)
     {
       case SYMBOL_ABSOLUTE:
 	reloc = hi_reloc ? "%hi" : "%lo";
+	break;
+
+      case SYMBOL_GPREL_ADD:
+      case SYMBOL_GPREL_ADD_UW:
+	reloc = hi_reloc ? "%gprel_add" : "%gprel_lo";
+	break;
+      case SYMBOL_GPREL_SHXADD:
+      case SYMBOL_GPREL_SHXADD_UW:
+	reloc = hi_reloc ? "%gprel_shxadd" : "%gprel_lo";
 	break;
 
       case SYMBOL_PCREL:
@@ -14241,6 +14417,9 @@ bool need_shadow_stack_push_pop_p ()
 #define TARGET_MAX_NOCE_IFCVT_SEQ_COST riscv_max_noce_ifcvt_seq_cost
 #undef TARGET_NOCE_CONVERSION_PROFITABLE_P
 #define TARGET_NOCE_CONVERSION_PROFITABLE_P riscv_noce_conversion_profitable_p
+
+#undef TARGET_GPREL_SYM_EMIT
+#define TARGET_GPREL_SYM_EMIT riscv_gprel_sym_emit
 
 #undef TARGET_ASM_FILE_START
 #define TARGET_ASM_FILE_START riscv_file_start

@@ -4118,6 +4118,12 @@ candidate as a replacement for the if-convertible sequence described in\n\
 bool, (rtx_insn *seq, struct noce_if_info *if_info),
 default_noce_conversion_profitable_p)
 
+DEFHOOK
+(gprel_sym_emit,
+ "This hook will add new Relocs for global array non-const addressing optimization",
+void, (rtx_insn *hi, rtx_insn *lo, rtx_insn *add, rtx_insn *mem),
+default_gprel_sym_emit)
+
 /* Return true if new_addr should be preferred over the existing address used by
    memref in insn.  */
 DEFHOOK

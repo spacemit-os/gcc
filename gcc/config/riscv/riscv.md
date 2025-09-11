@@ -49,6 +49,11 @@
   UNSPEC_TLS_IE
   UNSPEC_TLS_GD
   UNSPEC_TLSDESC
+  ;; Relax the non-constant subscript addressing of global arrays
+  UNSPEC_GPREL_ADD
+  UNSPEC_GPREL_ADD_UW
+  UNSPEC_GPREL_SHXADD
+  UNSPEC_GPREL_SHXADD_UW
   ;; High part of PC-relative address.
   UNSPEC_AUIPC
 
@@ -2399,6 +2404,18 @@
 	    UNSPEC_TLS_LE))]
   ""
   "add\t%0,%1,%2,%%tprel_add(%3)"
+  [(set_attr "type" "arith")
+   (set_attr "mode" "<MODE>")])
+
+(define_insn "gprel_add<mode>"
+  [(set (match_operand:P   0 "register_operand" "=r")
+	(unspec:P
+	 [(match_operand:P 1 "register_operand" "r")
+	  (match_operand:P 2 "register_operand" "r")
+	  (match_operand:P 3 "symbolic_operand" "")]
+	 UNSPEC_GPREL_ADD))]
+  ""
+  "add\t%0,%1,%2,%%gprel_add(%3)"
   [(set_attr "type" "arith")
    (set_attr "mode" "<MODE>")])
 
