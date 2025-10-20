@@ -233,6 +233,9 @@ static const riscv_implied_info_t riscv_implied_info[] =
 
   {"xsfvcp", "zve32x"},
 
+  {"xsmtvdot", "zve32x"},
+  {"xsmtvdotii", "xsmtvdot"},
+
   {NULL, NULL}
 };
 
@@ -453,6 +456,9 @@ static const struct riscv_ext_version riscv_ext_version_table[] =
   {"xsfvqmaccqoq",    ISA_SPEC_CLASS_NONE, 1, 0},
   {"xsfvqmaccdod",    ISA_SPEC_CLASS_NONE, 1, 0},
   {"xsfvfnrclipxfqf", ISA_SPEC_CLASS_NONE, 1, 0},
+
+  {"xsmtvdot",   ISA_SPEC_CLASS_NONE, 1, 0},
+  {"xsmtvdotii", ISA_SPEC_CLASS_NONE, 1, 0},
 
   /* Terminate the list.  */
   {NULL, ISA_SPEC_CLASS_NONE, 0, 0}
@@ -1817,6 +1823,9 @@ static const riscv_ext_flag_table_t riscv_ext_flag_table[] =
   RISCV_EXT_FLAG_ENTRY ("xsfvqmaccqoq",    x_riscv_sifive_subext, MASK_XSFVQMACCQOQ),
   RISCV_EXT_FLAG_ENTRY ("xsfvqmaccdod",    x_riscv_sifive_subext, MASK_XSFVQMACCDOD),
   RISCV_EXT_FLAG_ENTRY ("xsfvfnrclipxfqf", x_riscv_sifive_subext, MASK_XSFVFNRCLIPXFQF),
+
+  RISCV_EXT_FLAG_ENTRY ("xsmtvdot",   x_riscv_spacemit_subext, MASK_XSMTVDOT),
+  RISCV_EXT_FLAG_ENTRY ("xsmtvdotii",   x_riscv_spacemit_subext, MASK_XSMTVDOTII),
 
   {NULL, NULL, NULL, 0}
 };

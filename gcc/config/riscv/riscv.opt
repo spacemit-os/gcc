@@ -559,6 +559,13 @@ Mask(XSFVQMACCDOD) Var(riscv_sifive_subext)
 Mask(XSFVFNRCLIPXFQF) Var(riscv_sifive_subext)
 
 TargetVariable
+int riscv_spacemit_subext
+
+Mask(XSMTVDOT) Var(riscv_spacemit_subext)
+
+Mask(XSMTVDOTII) Var(riscv_spacemit_subext)
+
+TargetVariable
 int riscv_fmv_priority = 0
 
 Enum

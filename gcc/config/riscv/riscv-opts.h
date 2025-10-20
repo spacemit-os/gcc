@@ -57,8 +57,11 @@ enum riscv_microarchitecture_type {
   sifive_7,
   sifive_p400,
   sifive_p600,
+  spacemit_a100,
+  spacemit_x60,
+  spacemit_x100,
   xiangshan,
-  generic_ooo
+  generic_ooo,
 };
 extern enum riscv_microarchitecture_type riscv_microarchitecture;
 

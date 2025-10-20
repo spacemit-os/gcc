@@ -43,6 +43,9 @@ RISCV_TUNE("tt-ascalon-d8", generic_ooo, tt_ascalon_d8_tune_info)
 RISCV_TUNE("thead-c906", generic, thead_c906_tune_info)
 RISCV_TUNE("xiangshan-nanhu", xiangshan, xiangshan_nanhu_tune_info)
 RISCV_TUNE("generic-ooo", generic_ooo, generic_ooo_tune_info)
+RISCV_TUNE("spacemit-a100", generic, spacemit_a100_tune_info)
+RISCV_TUNE("spacemit-x60", generic, spacemit_x60_tune_info)
+RISCV_TUNE("spacemit-x100", generic_ooo, spacemit_x100_tune_info)
 RISCV_TUNE("size", generic, optimize_size_tune_info)
 
 #undef RISCV_TUNE
@@ -88,6 +91,33 @@ RISCV_CORE("sifive-p670",     "rv64imafdcv_za64rs_zic64b_zicbom_zicbop_zicboz_"
 			      "zvl128b_zvbb_zvknc_zvkng_zvksc_zvksg",
 			      "sifive-p600-series")
 
+RISCV_CORE("spacemit-a100",   "rv64imafdcv_zic64b_zba_zbb_zbc_zbs_zfh_zfhmin_"
+			      "ziccamoa_ziccif_zicclsm_ziccrse_zicsr_zifencei_zihintntl_svpbmt_"
+			      "smepmp_sstc_sscofpmf_zicond_zicboz_zicbom_zicbop_zicntr_"
+			      "zihpm_za64rs_zkt_svinval_svnapot_zihintpause_zbkc_"
+			      "zvfh_zvfhmin_zvl1024b_"
+			      "zfa_zca_zcb_zcd_zvbb_zvkng_zvknha_smstateen_ssstateen_zfbfmin_"
+			      "zvfbfmin_zvfbfwma_zimop_zcmop_smnpm_ssnpm_sspm_zawrs_"
+			      "zvknc_zvksc_zvksg_supm_xsmtvdotii",
+			      "spacemit-a100")
+
+RISCV_CORE("spacemit-x60",    "rv64imafdcv_zic64b_zba_zbb_zbc_zbs_zfh_zfhmin_"
+			      "ziccamoa_ziccif_zicclsm_ziccrse_zicsr_zifencei_zihintntl_svpbmt_"
+			      "smepmp_sstc_sscofpmf_zicond_zicboz_zicbom_zicbop_zicntr_"
+			      "zihpm_za64rs_zkt_svinval_svnapot_zihintpause_zbkc_"
+			      "zvfh_zvfhmin_zvl256b_xsmtvdot",
+			      "spacemit-x60")
+
+RISCV_CORE("spacemit-x100",   "rv64imafdcvh_zic64b_zba_zbb_zbc_zbs_zfh_zfhmin_"
+			      "ziccamoa_ziccif_zicclsm_ziccrse_zicsr_zifencei_zihintntl_svpbmt_"
+			      "smepmp_sstc_sscofpmf_zicond_zicboz_zicbom_zicbop_zicntr_"
+			      "zihpm_za64rs_zkt_svinval_svnapot_zihintpause_zbkc_"
+			      "zvfh_zvfhmin_zvl256b_"
+			      "zfa_zca_zcb_zcd_zvbb_zvkng_zvknha_smstateen_ssstateen_zfbfmin_"
+			      "zvfbfmin_zvfbfwma_zimop_zcmop_smnpm_ssnpm_sspm_zawrs_"
+			      "zvknc_zvksc_zvksg_supm_xsmtvdot",
+			      "spacemit-x100")
+
 RISCV_CORE("thead-c906",      "rv64imafdc_xtheadba_xtheadbb_xtheadbs_xtheadcmo_"
 			      "xtheadcondmov_xtheadfmemidx_xtheadmac_"
 			      "xtheadmemidx_xtheadmempair_xtheadsync",
@@ -104,4 +134,6 @@ RISCV_CORE("xiangshan-nanhu",      "rv64imafdc_zba_zbb_zbc_zbs_"
 			      "zbkb_zbkc_zbkx_zknd_zkne_zknh_zksed_zksh_"
 			      "svinval_zicbom_zicboz",
 			      "xiangshan-nanhu")
+
+
 #undef RISCV_CORE
