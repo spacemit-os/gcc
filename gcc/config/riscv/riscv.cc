@@ -692,7 +692,7 @@ static const struct riscv_tune_param spacemit_x100_tune_info = {
   true,						/* vector_unaligned_access */
   false,					/* use_divmod_expansion */
   false,					/* overlap_op_by_pieces */
-  RISCV_FUSE_NOTHING,		/* fusible_ops */
+  RISCV_FUSE_LUI_ADDI,		/* fusible_ops */
   &generic_vector_cost,		/* vector cost */
   NULL,						/* function_align */
   NULL,						/* jump_align */
